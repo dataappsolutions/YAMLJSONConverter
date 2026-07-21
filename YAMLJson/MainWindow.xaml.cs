@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -125,12 +126,21 @@ public partial class MainWindow : Window
             if (kind == FileKind.Yaml)
             {
                 YamlTextBox.Text = text;
+                ShowStatus($"Loaded {Path.GetFileName(filePath)}.", isError: false);
             }
             else
             {
-                JsonTextBox.Text = text;
+                if (TryPrettyPrintJson(text, out string pretty))
+                {
+                    JsonTextBox.Text = pretty;
+                    ShowStatus($"Loaded {Path.GetFileName(filePath)}.", isError: false);
+                }
+                else
+                {
+                    JsonTextBox.Text = text;
+                    ShowStatus($"Loaded {Path.GetFileName(filePath)}, but it isn't valid JSON so it couldn't be pretty-printed.", isError: true);
+                }
             }
-            ShowStatus($"Loaded {Path.GetFileName(filePath)}.", isError: false);
         }
         catch (Exception ex)
         {
@@ -138,32 +148,31 @@ public partial class MainWindow : Window
         }
     }
 
+    private static bool TryPrettyPrintJson(string json, out string pretty)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(json);
+            pretty = JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions { WriteIndented = true });
+            return true;
+        }
+        catch (JsonException)
+        {
+            pretty = json;
+            return false;
+        }
+    }
+
     private FileKind? PromptFileKind(string action)
     {
-        MessageBoxResult result = MessageBox.Show(
-            this,
-            $"{action} as YAML?\n\nYes = YAML, No = JSON",
-            $"{action} file",
-            MessageBoxButton.YesNoCancel,
-            MessageBoxImage.Question);
-
-        return result switch
-        {
-            MessageBoxResult.Yes => FileKind.Yaml,
-            MessageBoxResult.No => FileKind.Json,
-            _ => null
-        };
+        FileKindDialog dialog = new(action) { Owner = this };
+        dialog.ShowDialog();
+        return dialog.SelectedKind;
     }
 
     private void ShowStatus(string message, bool isError)
     {
         StatusText.Text = message;
         StatusText.Foreground = isError ? Brushes.Red : Brushes.Green;
-    }
-
-    private enum FileKind
-    {
-        Yaml,
-        Json
     }
 }
